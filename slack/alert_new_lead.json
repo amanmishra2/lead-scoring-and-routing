@@ -1,0 +1,41 @@
+{
+  "text": "New {{lead_type}} lead for {{owner_mention}}. Priority: {{priority}}.",
+  "blocks": [
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "*New {{lead_type}} lead* for {{owner_mention}}\nFirst outreach due by *{{reminder_due}}* ({{reminder_minutes}} business minutes)."
+      }
+    },
+    {
+      "type": "section",
+      "fields": [
+        { "type": "mrkdwn", "text": "*Source*\n{{channel}}" },
+        { "type": "mrkdwn", "text": "*Priority*\n{{priority}} ({{likelihood}})" },
+        { "type": "mrkdwn", "text": "*Queue*\n{{queue_label}}" },
+        { "type": "mrkdwn", "text": "*{{detail_label}}*\n{{detail}}" }
+      ]
+    },
+    {
+      "type": "actions",
+      "elements": [
+        {
+          "type": "button",
+          "text": { "type": "plain_text", "text": "Open in HubSpot" },
+          "url": "{{record_url}}",
+          "action_id": "open_record"
+        }
+      ]
+    },
+    {
+      "type": "context",
+      "elements": [
+        {
+          "type": "mrkdwn",
+          "text": "Record {{record_id}}. Names, contact details and intake answers stay in HubSpot."
+        }
+      ]
+    }
+  ]
+}

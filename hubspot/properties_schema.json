@@ -1,0 +1,170 @@
+{
+  "about": "Contact properties for the reference version of the lead routing. `group` and `inputs` are request bodies for HubSpot's CRM properties API (POST /crm/v3/properties/contacts/groups, then POST /crm/v3/properties/contacts/batch/create with {\"inputs\": [...]}). `builtin_properties_used` lists HubSpot's own properties that the workflow reads or writes; HubSpot's knowledge base gives their labels but not their internal names. The names here come from a HubSpot community answer (notes_last_contacted) and a third-party property list (the two predictive-score names), so confirm each one in Settings > Properties before going live. The option values tier_1 to tier_4 for Contact priority are the reference version's assumption too; anything else shows as 'Not scored yet'. `n8n_reads` is the complete list of properties the n8n workflow requests, and build_workflow.py writes it into the workflow's HubSpot read. Names, emails, phone numbers and free-text fields are left out on purpose.",
+  "group": { "name": "lead_routing", "label": "Lead routing", "displayOrder": -1 },
+  "inputs": [
+    {
+      "name": "lead_type",
+      "label": "Lead type",
+      "groupName": "lead_routing",
+      "type": "enumeration",
+      "fieldType": "select",
+      "description": "Which of the three lead types this is. Set by the form or import that created the lead.",
+      "options": [
+        { "label": "Therapist", "value": "therapist", "displayOrder": 0 },
+        { "label": "Patient", "value": "patient", "displayOrder": 1 },
+        { "label": "Group practice", "value": "group_practice", "displayOrder": 2 }
+      ]
+    },
+    {
+      "name": "lead_entry_channel",
+      "label": "Lead entry channel",
+      "groupName": "lead_routing",
+      "type": "enumeration",
+      "fieldType": "select",
+      "description": "How the lead entered the funnel. Patients are routed on this. Kept as a fixed list so no free text reaches Slack.",
+      "options": [
+        { "label": "Affiliate channel", "value": "affiliate", "displayOrder": 0 },
+        { "label": "Organic", "value": "organic", "displayOrder": 1 },
+        { "label": "Email", "value": "email", "displayOrder": 2 },
+        { "label": "Paid ads", "value": "paid_ads", "displayOrder": 3 },
+        { "label": "Website", "value": "website", "displayOrder": 4 },
+        { "label": "Referral", "value": "referral", "displayOrder": 5 },
+        { "label": "Word of mouth", "value": "word_of_mouth", "displayOrder": 6 },
+        { "label": "Outbound email", "value": "outbound_email", "displayOrder": 7 }
+      ]
+    },
+    {
+      "name": "lead_received_at",
+      "label": "Lead received at",
+      "groupName": "lead_routing",
+      "type": "datetime",
+      "fieldType": "date",
+      "description": "When a new lead arrived. The SLA clock starts here. The HubSpot workflow sets it on new leads only, so records loaded by an import never trigger alerts."
+    },
+    {
+      "name": "platform_count",
+      "label": "Listing platforms (Clay)",
+      "groupName": "lead_routing",
+      "type": "number",
+      "fieldType": "number",
+      "description": "How many therapy platforms the therapist or practice is listed on. Written by Clay."
+    },
+    {
+      "name": "on_major_platform",
+      "label": "On a top-4 national platform (Clay)",
+      "groupName": "lead_routing",
+      "type": "bool",
+      "fieldType": "booleancheckbox",
+      "description": "Listed on at least one of the four largest national therapy platforms. Written by Clay.",
+      "options": [
+        { "label": "Yes", "value": "true", "displayOrder": 0 },
+        { "label": "No", "value": "false", "displayOrder": 1 }
+      ]
+    },
+    {
+      "name": "clay_enriched_at",
+      "label": "Clay enriched at",
+      "groupName": "lead_routing",
+      "type": "datetime",
+      "fieldType": "date",
+      "description": "When Clay last wrote back. Routing waits for it, up to enrichment_wait_minutes, for therapists and group practices."
+    },
+    {
+      "name": "lead_queue",
+      "label": "Lead queue",
+      "groupName": "lead_routing",
+      "type": "enumeration",
+      "fieldType": "select",
+      "description": "The routing queue n8n chose. See hubspot/routing_rules_matrix.md.",
+      "options": [
+        { "label": "Therapists on a top-4 platform", "value": "therapist_major_platform", "displayOrder": 0 },
+        { "label": "Therapists on 2+ platforms", "value": "therapist_multi_platform", "displayOrder": 1 },
+        { "label": "Therapists on 0-1 platforms", "value": "therapist_few_platforms", "displayOrder": 2 },
+        { "label": "Patients from partners", "value": "patient_partner", "displayOrder": 3 },
+        { "label": "Patients from paid ads", "value": "patient_paid", "displayOrder": 4 },
+        { "label": "Patients, direct and owned channels", "value": "patient_direct", "displayOrder": 5 },
+        { "label": "Group practices", "value": "group_practice", "displayOrder": 6 },
+        { "label": "Unclassified leads", "value": "triage", "displayOrder": 7 }
+      ]
+    },
+    {
+      "name": "lead_sla_stage",
+      "label": "Lead SLA stage",
+      "groupName": "lead_routing",
+      "type": "enumeration",
+      "fieldType": "select",
+      "description": "Where the lead is in the alert sequence. Only moves forward. Empty means not alerted yet.",
+      "options": [
+        { "label": "Alerted", "value": "alerted", "displayOrder": 0 },
+        { "label": "Reminded (30 business minutes)", "value": "reminded", "displayOrder": 1 },
+        { "label": "Escalated to backstop (60 business minutes)", "value": "escalated", "displayOrder": 2 },
+        { "label": "First outreach made", "value": "contacted", "displayOrder": 3 }
+      ]
+    },
+    {
+      "name": "lead_alerted_at",
+      "label": "Lead alerted at",
+      "groupName": "lead_routing",
+      "type": "datetime",
+      "fieldType": "date",
+      "description": "When the first Slack alert went to the rep."
+    },
+    {
+      "name": "lead_reminded_at",
+      "label": "Lead reminded at",
+      "groupName": "lead_routing",
+      "type": "datetime",
+      "fieldType": "date",
+      "description": "When the 30-minute reminder went out."
+    },
+    {
+      "name": "lead_escalated_at",
+      "label": "Lead escalated at",
+      "groupName": "lead_routing",
+      "type": "datetime",
+      "fieldType": "date",
+      "description": "When the backstop rep was called in."
+    },
+    {
+      "name": "lead_first_outreach_at",
+      "label": "Lead first outreach at",
+      "groupName": "lead_routing",
+      "type": "datetime",
+      "fieldType": "date",
+      "description": "The rep's first logged outreach, read from Last contacted by the sweep that first saw it."
+    },
+    {
+      "name": "lead_response_business_minutes",
+      "label": "Lead response time (business minutes)",
+      "groupName": "lead_routing",
+      "type": "number",
+      "fieldType": "number",
+      "description": "Business minutes from lead_received_at to lead_first_outreach_at. scoring/monthly_check.py reports its median and p90."
+    }
+  ],
+  "builtin_properties_used": [
+    { "name": "hs_object_id", "label": "Record ID", "use": "Sent in the webhook body; the only identifier n8n handles." },
+    { "name": "createdate", "label": "Create date", "use": "Fallback start of the SLA clock when lead_received_at is empty." },
+    { "name": "hubspot_owner_id", "label": "Contact owner", "use": "Written once by the first alert; never changed by an escalation." },
+    { "name": "notes_last_contacted", "label": "Last contacted", "use": "Set by HubSpot when a call, 1:1 email, meeting or chat is logged. Marks first outreach." },
+    { "name": "hs_predictivecontactscore_v2", "label": "Likelihood to close", "use": "HubSpot's predictive score (Enterprise). Shown in the Slack alert." },
+    { "name": "hs_predictivescoringtier", "label": "Contact priority", "use": "HubSpot's priority tier from that score. Shown in the Slack alert; reps worked leads in this order." },
+    { "name": "lifecyclestage", "label": "Lifecycle stage", "use": "Customer means converted. Not read by n8n; used by the monthly score check export." },
+    { "name": "email", "label": "Email", "use": "Written by Clay only when validated and empty. n8n never reads it." },
+    { "name": "phone", "label": "Phone number", "use": "Written by Clay only when validated and empty. n8n never reads it." }
+  ],
+  "n8n_reads": [
+    "lead_type",
+    "lead_entry_channel",
+    "lead_received_at",
+    "createdate",
+    "platform_count",
+    "on_major_platform",
+    "clay_enriched_at",
+    "lead_sla_stage",
+    "hubspot_owner_id",
+    "notes_last_contacted",
+    "hs_predictivecontactscore_v2",
+    "hs_predictivescoringtier"
+  ]
+}

@@ -1,0 +1,578 @@
+{
+  "name": "Lead routing and SLA alerts (reference version)",
+  "nodes": [
+    {
+      "id": "6c1f3b52-0a41-4d0e-9a51-1b7c2f6a0001",
+      "name": "HubSpot webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "2f9d7c1e-5b8a-4c3d-9e7f-1a2b3c4d5e01",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hubspot-new-lead",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "HubSpot webhook key"
+        }
+      }
+    },
+    {
+      "id": "6c1f3b52-0a41-4d0e-9a51-1b7c2f6a0002",
+      "name": "Drop repeat events",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.body.hs_object_id }}|{{ $json.body.clay_enriched_at || '' }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "6c1f3b52-0a41-4d0e-9a51-1b7c2f6a0003",
+      "name": "Record ID from webhook",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "record_id",
+              "value": "={{ String($json.body.hs_object_id) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6c1f3b52-0a41-4d0e-9a51-1b7c2f6a0004",
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        260
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "6c1f3b52-0a41-4d0e-9a51-1b7c2f6a0005",
+      "name": "Find open leads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        260
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [ { propertyName: 'lead_type', operator: 'HAS_PROPERTY' }, { propertyName: 'lead_first_outreach_at', operator: 'NOT_HAS_PROPERTY' }, { propertyName: 'lead_received_at', operator: 'GTE', value: String($now.minus({ days: 14 }).toMillis()) } ] }], properties: ['hs_object_id'], sorts: [{ propertyName: 'lead_received_at', direction: 'ASCENDING' }], limit: 200 }) }}",
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "body",
+                    "name": "after",
+                    "value": "={{ $response.body.paging.next.after }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.paging }}",
+              "requestInterval": 250
+            }
+          }
+        }
+      },
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "REPLACE_ME",
+          "name": "HubSpot private app"
+        }
+      }
+    },
+    {
+      "id": "6c1f3b52-0a41-4d0e-9a51-1b7c2f6a0006",
+      "name": "One item per lead",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        440,
+        260
+      ],
+      "parameters": {
+        "fieldToSplitOut": "results",
+        "options": {}
+      }
+    },
+    {
+      "id": "6c1f3b52-0a41-4d0e-9a51-1b7c2f6a0007",
+      "name": "Record ID from search",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        660,
+        260
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a2",
+              "name": "record_id",
+              "value": "={{ String($json.id) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6c1f3b52-0a41-4d0e-9a51-1b7c2f6a0008",
+      "name": "Read lead from HubSpot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.hubapi.com/crm/v3/objects/contacts/{{ $json.record_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "properties",
+              "value": "lead_type,lead_entry_channel,lead_received_at,createdate,platform_count,on_major_platform,clay_enriched_at,lead_sla_stage,hubspot_owner_id,notes_last_contacted,hs_predictivecontactscore_v2,hs_predictivescoringtier"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 10,
+              "batchInterval": 1000
+            }
+          }
+        }
+      },
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "REPLACE_ME",
+          "name": "HubSpot private app"
+        }
+      }
+    },
+    {
+      "id": "6c1f3b52-0a41-4d0e-9a51-1b7c2f6a0009",
+      "name": "Decide next step",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Built by workflows/build_workflow.py. Edit workflows/src/lead_logic.js,\n// workflows/settings.example.json or slack/*.json, then rebuild.\n// SETTINGS holds owner IDs and Slack IDs: replace the placeholders before going live.\nconst SETTINGS = {\n  \"hubspot_portal_id\": \"00000000\",\n  \"slack_channel_id\": \"C0000000000\",\n  \"business_hours\": {\n    \"timezone\": \"America/New_York\",\n    \"days\": [\n      1,\n      2,\n      3,\n      4,\n      5\n    ],\n    \"open\": \"09:00\",\n    \"close\": \"17:00\",\n    \"holidays\": [\n      \"2026-12-25\",\n      \"2027-01-01\"\n    ]\n  },\n  \"sla_minutes\": {\n    \"reminder\": 30,\n    \"escalation\": 60\n  },\n  \"enrichment_wait_minutes\": 10,\n  \"therapist_multi_platform_min\": 2,\n  \"owners\": {\n    \"1001\": {\n      \"slack_user_id\": \"U00000001\"\n    },\n    \"1002\": {\n      \"slack_user_id\": \"U00000002\"\n    },\n    \"1003\": {\n      \"slack_user_id\": \"U00000003\"\n    },\n    \"1004\": {\n      \"slack_user_id\": \"U00000004\"\n    },\n    \"1005\": {\n      \"slack_user_id\": \"U00000005\"\n    }\n  },\n  \"queues\": {\n    \"therapist_major_platform\": {\n      \"label\": \"Therapists on a top-4 platform\",\n      \"owners\": [\n        \"1001\"\n      ]\n    },\n    \"therapist_multi_platform\": {\n      \"label\": \"Therapists on 2+ platforms\",\n      \"owners\": [\n        \"1001\",\n        \"1002\"\n      ]\n    },\n    \"therapist_few_platforms\": {\n      \"label\": \"Therapists on 0-1 platforms\",\n      \"owners\": [\n        \"1002\"\n      ]\n    },\n    \"patient_partner\": {\n      \"label\": \"Patients from partners\",\n      \"owners\": [\n        \"1003\"\n      ]\n    },\n    \"patient_paid\": {\n      \"label\": \"Patients from paid ads\",\n      \"owners\": [\n        \"1003\"\n      ]\n    },\n    \"patient_direct\": {\n      \"label\": \"Patients, direct and owned channels\",\n      \"owners\": [\n        \"1003\"\n      ]\n    },\n    \"group_practice\": {\n      \"label\": \"Group practices\",\n      \"owners\": [\n        \"1004\"\n      ]\n    },\n    \"triage\": {\n      \"label\": \"Unclassified leads\",\n      \"owners\": [\n        \"1005\"\n      ]\n    }\n  },\n  \"patient_channel_queues\": {\n    \"affiliate\": \"patient_partner\",\n    \"referral\": \"patient_partner\",\n    \"paid_ads\": \"patient_paid\",\n    \"website\": \"patient_direct\",\n    \"organic\": \"patient_direct\",\n    \"email\": \"patient_direct\",\n    \"default\": \"patient_direct\"\n  },\n  \"backstop_owner_id\": \"1004\",\n  \"backstop_fallback_owner_id\": \"1005\"\n};\n\nconst TEMPLATES = {\n  \"new_lead\": {\n    \"text\": \"New {{lead_type}} lead for {{owner_mention}}. Priority: {{priority}}.\",\n    \"blocks\": [\n      {\n        \"type\": \"section\",\n        \"text\": {\n          \"type\": \"mrkdwn\",\n          \"text\": \"*New {{lead_type}} lead* for {{owner_mention}}\\nFirst outreach due by *{{reminder_due}}* ({{reminder_minutes}} business minutes).\"\n        }\n      },\n      {\n        \"type\": \"section\",\n        \"fields\": [\n          {\n            \"type\": \"mrkdwn\",\n            \"text\": \"*Source*\\n{{channel}}\"\n          },\n          {\n            \"type\": \"mrkdwn\",\n            \"text\": \"*Priority*\\n{{priority}} ({{likelihood}})\"\n          },\n          {\n            \"type\": \"mrkdwn\",\n            \"text\": \"*Queue*\\n{{queue_label}}\"\n          },\n          {\n            \"type\": \"mrkdwn\",\n            \"text\": \"*{{detail_label}}*\\n{{detail}}\"\n          }\n        ]\n      },\n      {\n        \"type\": \"actions\",\n        \"elements\": [\n          {\n            \"type\": \"button\",\n            \"text\": {\n              \"type\": \"plain_text\",\n              \"text\": \"Open in HubSpot\"\n            },\n            \"url\": \"{{record_url}}\",\n            \"action_id\": \"open_record\"\n          }\n        ]\n      },\n      {\n        \"type\": \"context\",\n        \"elements\": [\n          {\n            \"type\": \"mrkdwn\",\n            \"text\": \"Record {{record_id}}. Names, contact details and intake answers stay in HubSpot.\"\n          }\n        ]\n      }\n    ]\n  },\n  \"reminder\": {\n    \"text\": \"Reminder for {{owner_mention}}: {{lead_type}} lead {{record_id}} has waited {{waited}} business minutes.\",\n    \"blocks\": [\n      {\n        \"type\": \"section\",\n        \"text\": {\n          \"type\": \"mrkdwn\",\n          \"text\": \"*Reminder* for {{owner_mention}}: this {{lead_type}} lead has waited *{{waited}} business minutes* with no outreach logged in HubSpot.\\nPriority: {{priority}}. Source: {{channel}}.\"\n        },\n        \"accessory\": {\n          \"type\": \"button\",\n          \"text\": {\n            \"type\": \"plain_text\",\n            \"text\": \"Open in HubSpot\"\n          },\n          \"url\": \"{{record_url}}\",\n          \"action_id\": \"open_record\"\n        }\n      },\n      {\n        \"type\": \"context\",\n        \"elements\": [\n          {\n            \"type\": \"mrkdwn\",\n            \"text\": \"Record {{record_id}}. Log the call or email in HubSpot to stop these alerts.\"\n          }\n        ]\n      }\n    ]\n  },\n  \"escalation\": {\n    \"text\": \"{{backstop_mention}}, please help: {{lead_type}} lead {{record_id}} has waited {{waited}} business minutes. {{owner_mention}} keeps the lead.\",\n    \"blocks\": [\n      {\n        \"type\": \"section\",\n        \"text\": {\n          \"type\": \"mrkdwn\",\n          \"text\": \"*Backstop needed.* {{backstop_mention}}, please help with this {{lead_type}} lead: *{{waited}} business minutes* and no outreach logged.\\n{{owner_mention}} keeps the lead. Priority: {{priority}}. Source: {{channel}}.\"\n        },\n        \"accessory\": {\n          \"type\": \"button\",\n          \"text\": {\n            \"type\": \"plain_text\",\n            \"text\": \"Open in HubSpot\"\n          },\n          \"url\": \"{{record_url}}\",\n          \"action_id\": \"open_record\"\n        }\n      },\n      {\n        \"type\": \"context\",\n        \"elements\": [\n          {\n            \"type\": \"mrkdwn\",\n            \"text\": \"Record {{record_id}}. Received {{received}}.\"\n          }\n        ]\n      }\n    ]\n  }\n};\n\n/*\n * Routing and SLA logic for the n8n Code node \"Decide next step\".\n *\n * build_workflow.py pastes this file into lead_routing_and_sla.n8n.json, after the SETTINGS and\n * TEMPLATES constants and before the line that calls decide(). Edit it here, then rebuild.\n *\n * decide() is a pure function of (HubSpot record, now, settings, Slack templates). It makes no\n * network calls and reads no clock. Each webhook event and each 5-minute sweep re-reads the\n * record from HubSpot and asks the same question: what is the next step for this lead right now?\n * A duplicate or out-of-order event gets the same answer as the first one, so it does nothing.\n *\n * The SLA stage lives on the HubSpot record and only moves forward:\n *   new -> alerted -> reminded -> escalated, and any stage -> contacted.\n */\n\n// Lower case: the labels sit mid-sentence in the Slack messages.\nconst LEAD_TYPE_LABELS = { therapist: 'therapist', patient: 'patient', group_practice: 'group practice' };\nconst CHANNEL_LABELS = {\n  affiliate: 'Affiliate channel',\n  organic: 'Organic',\n  email: 'Email',\n  paid_ads: 'Paid ads',\n  website: 'Website',\n  referral: 'Referral',\n  word_of_mouth: 'Word of mouth',\n  outbound_email: 'Outbound email',\n};\n// Option values of HubSpot's \"Contact priority\" property (hs_predictivescoringtier).\nconst PRIORITY_LABELS = { tier_1: 'Very high', tier_2: 'High', tier_3: 'Medium', tier_4: 'Low' };\n// Clay enriches these lead types only. Patient leads never go to Clay.\nconst ENRICHED_TYPES = ['therapist', 'group_practice'];\nconst MINUTE_MS = 60 * 1000;\nconst DAY_MS = 24 * 60 * MINUTE_MS;\n\nfunction parseTime(value) {\n  if (value === null || value === undefined || value === '') return null;\n  const text = String(value);\n  const date = /^\\d+$/.test(text) ? new Date(Number(text)) : new Date(text);\n  return Number.isNaN(date.getTime()) ? null : date;\n}\n\nfunction toInt(value) {\n  if (value === null || value === undefined || value === '') return null;\n  const number = Number(value);\n  return Number.isFinite(number) ? Math.trunc(number) : null;\n}\n\nfunction isTrue(value) {\n  return value === true || value === 'true';\n}\n\n// ---------------------------------------------------------------------------------------------\n// Business hours. Time zones come from Intl, so daylight-saving changes are handled without a\n// date library. Opening hours never start inside a DST gap, which keeps zonedTimeToUtc simple.\n\nfunction zonedParts(date, timeZone) {\n  const parts = new Intl.DateTimeFormat('en-US', {\n    timeZone,\n    hourCycle: 'h23',\n    year: 'numeric',\n    month: '2-digit',\n    day: '2-digit',\n    hour: '2-digit',\n    minute: '2-digit',\n    second: '2-digit',\n  }).formatToParts(date);\n  const get = (type) => Number(parts.find((part) => part.type === type).value);\n  return { year: get('year'), month: get('month'), day: get('day'), hour: get('hour'), minute: get('minute'), second: get('second') };\n}\n\nfunction offsetMs(utcMs, timeZone) {\n  const p = zonedParts(new Date(utcMs), timeZone);\n  const wallAsUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);\n  return wallAsUtc - Math.floor(utcMs / 1000) * 1000;\n}\n\n// The UTC instant (ms) at which the clock in timeZone shows year-month-day hour:minute.\nfunction zonedTimeToUtc(year, month, day, hour, minute, timeZone) {\n  const wallAsUtc = Date.UTC(year, month - 1, day, hour, minute);\n  const first = wallAsUtc - offsetMs(wallAsUtc, timeZone);\n  return wallAsUtc - offsetMs(first, timeZone);\n}\n\nfunction parseClock(hhmm) {\n  const [hour, minute] = hhmm.split(':').map(Number);\n  return { hour, minute };\n}\n\n// Calls visit(openMs, closeMs) for each working day, starting with the calendar day of `start`\n// in the business time zone, until visit returns true or 1000 days have passed.\nfunction eachWorkingDay(start, hours, visit) {\n  const open = parseClock(hours.open);\n  const close = parseClock(hours.close);\n  const holidays = new Set(hours.holidays || []);\n  const first = zonedParts(start, hours.timezone);\n  let day = new Date(Date.UTC(first.year, first.month - 1, first.day));\n  for (let i = 0; i < 1000; i += 1) {\n    const isoDate = day.toISOString().slice(0, 10);\n    if (hours.days.includes(day.getUTCDay()) && !holidays.has(isoDate)) {\n      const y = day.getUTCFullYear();\n      const m = day.getUTCMonth() + 1;\n      const d = day.getUTCDate();\n      const openMs = zonedTimeToUtc(y, m, d, open.hour, open.minute, hours.timezone);\n      const closeMs = zonedTimeToUtc(y, m, d, close.hour, close.minute, hours.timezone);\n      if (visit(openMs, closeMs)) return;\n    }\n    day = new Date(day.getTime() + DAY_MS);\n  }\n}\n\n// Whole minutes between start and end that fall inside opening hours on working days.\nfunction businessMinutesBetween(start, end, hours) {\n  const startMs = start.getTime();\n  const endMs = end.getTime();\n  if (endMs <= startMs) return 0;\n  let total = 0;\n  eachWorkingDay(start, hours, (openMs, closeMs) => {\n    if (openMs >= endMs) return true;\n    total += Math.max(0, Math.min(closeMs, endMs) - Math.max(openMs, startMs));\n    return false;\n  });\n  return Math.floor(total / MINUTE_MS);\n}\n\n// The instant at which `minutes` business minutes will have passed since start.\nfunction addBusinessMinutes(start, minutes, hours) {\n  let remaining = minutes * MINUTE_MS;\n  let due = null;\n  eachWorkingDay(start, hours, (openMs, closeMs) => {\n    const from = Math.max(openMs, start.getTime());\n    if (from >= closeMs) return false;\n    if (remaining <= closeMs - from) {\n      due = new Date(from + remaining);\n      return true;\n    }\n    remaining -= closeMs - from;\n    return false;\n  });\n  return due;\n}\n\nfunction formatLocal(date, hours) {\n  return new Intl.DateTimeFormat('en-US', {\n    timeZone: hours.timezone,\n    weekday: 'short',\n    hour: '2-digit',\n    minute: '2-digit',\n    hourCycle: 'h23',\n    timeZoneName: 'short',\n  }).format(date);\n}\n\n// ---------------------------------------------------------------------------------------------\n// Routing. The inputs are the ones production used: platform count and the four largest national\n// platforms for therapists, funnel entry for patients, one rep for group practices. The queue\n// names and the 2-platform threshold belong to this reference version.\n\nfunction routeLead(props, settings) {\n  const type = props.lead_type;\n  if (type === 'therapist') {\n    if (isTrue(props.on_major_platform)) return 'therapist_major_platform';\n    const count = toInt(props.platform_count);\n    if (count !== null && count >= settings.therapist_multi_platform_min) return 'therapist_multi_platform';\n    return 'therapist_few_platforms';\n  }\n  if (type === 'patient') {\n    return settings.patient_channel_queues[props.lead_entry_channel] || settings.patient_channel_queues.default;\n  }\n  if (type === 'group_practice') return 'group_practice';\n  return 'triage';\n}\n\n// Same record, same rep: a re-run or a duplicate event can't move the lead to someone else.\nfunction pickOwner(queue, recordId, settings) {\n  const owners = settings.queues[queue].owners;\n  let hash = 0;\n  for (const ch of String(recordId)) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;\n  return owners[hash % owners.length];\n}\n\nfunction backstopFor(ownerId, settings) {\n  return ownerId === settings.backstop_owner_id ? settings.backstop_fallback_owner_id : settings.backstop_owner_id;\n}\n\n// ---------------------------------------------------------------------------------------------\n// Slack messages. Every value comes from a fixed label table or is computed here; no HubSpot\n// free text is copied into Slack. Unknown enum values become \"Other\", never the raw value.\n\nfunction mention(ownerId, settings) {\n  const owner = ownerId ? settings.owners[ownerId] : null;\n  return owner && owner.slack_user_id ? `<@${owner.slack_user_id}>` : 'no mapped owner';\n}\n\nfunction escapeMrkdwn(text) {\n  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n}\n\nfunction fill(node, values) {\n  if (typeof node === 'string') {\n    return node.replace(/\\{\\{(\\w+)\\}\\}/g, (match, key) => {\n      if (!(key in values)) throw new Error(`Slack template uses an unknown placeholder: ${key}`);\n      return key.endsWith('_mention') ? values[key] : escapeMrkdwn(values[key]);\n    });\n  }\n  if (Array.isArray(node)) return node.map((item) => fill(item, values));\n  if (node && typeof node === 'object') {\n    const out = {};\n    for (const [key, value] of Object.entries(node)) out[key] = fill(value, values);\n    return out;\n  }\n  return node;\n}\n\nfunction messageValues(recordId, props, received, now, settings, extra) {\n  const hours = settings.business_hours;\n  const likelihood = toInt(props.hs_predictivecontactscore_v2);\n  const values = {\n    record_id: recordId,\n    record_url: `https://app.hubspot.com/contacts/${settings.hubspot_portal_id}/record/0-1/${recordId}`,\n    lead_type: LEAD_TYPE_LABELS[props.lead_type] || 'unclassified',\n    channel: CHANNEL_LABELS[props.lead_entry_channel] || 'Other',\n    priority: PRIORITY_LABELS[props.hs_predictivescoringtier] || 'Not scored yet',\n    likelihood: likelihood === null ? 'no score yet' : `${likelihood}% likely to close`,\n    received: formatLocal(received, hours),\n    reminder_due: formatLocal(addBusinessMinutes(received, settings.sla_minutes.reminder, hours), hours),\n    waited: String(businessMinutesBetween(received, now, hours)),\n    reminder_minutes: String(settings.sla_minutes.reminder),\n    owner_mention: mention(props.hubspot_owner_id, settings),\n    backstop_mention: 'no mapped owner',\n  };\n  if (ENRICHED_TYPES.includes(props.lead_type)) {\n    values.detail_label = 'Platforms';\n    if (!props.clay_enriched_at) {\n      values.detail = 'Not enriched yet';\n    } else {\n      const count = toInt(props.platform_count) || 0;\n      values.detail = `${count} listed${isTrue(props.on_major_platform) ? ', incl. one of the four largest' : ''}`;\n    }\n  } else {\n    values.detail_label = 'Received';\n    values.detail = values.received;\n  }\n  return Object.assign(values, extra);\n}\n\nfunction slackMessage(template, values, settings) {\n  return Object.assign(\n    { channel: settings.slack_channel_id, unfurl_links: false, unfurl_media: false },\n    fill(template, values),\n  );\n}\n\n// ---------------------------------------------------------------------------------------------\n\nfunction result(recordId, action, reason, fields) {\n  return Object.assign(\n    { record_id: recordId, action, reason, queue: null, owner_id: null, slack: null, hubspot_patch: null },\n    fields || {},\n  );\n}\n\nfunction decide(record, now, settings, templates) {\n  const recordId = record && record.id ? String(record.id) : null;\n  if (!recordId || !record.properties) return result(recordId, 'none', 'record could not be read');\n  const props = record.properties;\n  const hours = settings.business_hours;\n  const stage = props.lead_sla_stage || 'new';\n  const received = parseTime(props.lead_received_at) || parseTime(props.createdate);\n  if (!received) return result(recordId, 'none', 'no received time');\n  if (stage === 'contacted') return result(recordId, 'none', 'first outreach already recorded');\n\n  // First outreach: HubSpot sets \"Last contacted\" when a rep logs a call, a 1:1 email or a meeting.\n  // Activity from before this lead arrived (an older record that came back) doesn't count.\n  const contacted = parseTime(props.notes_last_contacted);\n  if (contacted && contacted.getTime() >= received.getTime()) {\n    return result(recordId, 'record_outreach', 'outreach logged in HubSpot', {\n      owner_id: props.hubspot_owner_id || null,\n      hubspot_patch: {\n        lead_sla_stage: 'contacted',\n        lead_first_outreach_at: contacted.toISOString(),\n        lead_response_business_minutes: businessMinutesBetween(received, contacted, hours),\n      },\n    });\n  }\n\n  if (stage === 'new') {\n    const waitingForClay = ENRICHED_TYPES.includes(props.lead_type) && !props.clay_enriched_at;\n    if (waitingForClay && now.getTime() - received.getTime() < settings.enrichment_wait_minutes * MINUTE_MS) {\n      return result(recordId, 'wait', 'waiting for Clay enrichment');\n    }\n    const queue = routeLead(props, settings);\n    // The lead stays with its rep: an existing owner is never replaced.\n    const ownerId = props.hubspot_owner_id || pickOwner(queue, recordId, settings);\n    const values = messageValues(recordId, Object.assign({}, props, { hubspot_owner_id: ownerId }), received, now, settings, {\n      queue_label: settings.queues[queue].label,\n    });\n    return result(recordId, 'alert', 'new lead', {\n      queue,\n      owner_id: ownerId,\n      slack: slackMessage(templates.new_lead, values, settings),\n      hubspot_patch: {\n        hubspot_owner_id: ownerId,\n        lead_queue: queue,\n        lead_sla_stage: 'alerted',\n        lead_alerted_at: now.toISOString(),\n      },\n    });\n  }\n\n  const waited = businessMinutesBetween(received, now, hours);\n  const ownerId = props.hubspot_owner_id || null;\n\n  if ((stage === 'alerted' || stage === 'reminded') && waited >= settings.sla_minutes.escalation) {\n    const backstopId = backstopFor(ownerId, settings);\n    const values = messageValues(recordId, props, received, now, settings, {\n      backstop_mention: mention(backstopId, settings),\n    });\n    return result(recordId, 'escalate', `no outreach after ${waited} business minutes`, {\n      owner_id: ownerId,\n      slack: slackMessage(templates.escalation, values, settings),\n      // No hubspot_owner_id here: the backstop helps, and the lead stays with its rep.\n      hubspot_patch: { lead_sla_stage: 'escalated', lead_escalated_at: now.toISOString() },\n    });\n  }\n\n  if (stage === 'alerted' && waited >= settings.sla_minutes.reminder) {\n    const values = messageValues(recordId, props, received, now, settings, {});\n    return result(recordId, 'remind', `no outreach after ${waited} business minutes`, {\n      owner_id: ownerId,\n      slack: slackMessage(templates.reminder, values, settings),\n      hubspot_patch: { lead_sla_stage: 'reminded', lead_reminded_at: now.toISOString() },\n    });\n  }\n\n  return result(recordId, 'none', `nothing due (stage ${stage}, ${waited} business minutes)`);\n}\n\nreturn { json: decide($input.item.json, new Date(), SETTINGS, TEMPLATES) };\n"
+      }
+    },
+    {
+      "id": "6c1f3b52-0a41-4d0e-9a51-1b7c2f6a0010",
+      "name": "Anything to do?",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "none",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "wait",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6c1f3b52-0a41-4d0e-9a51-1b7c2f6a0011",
+      "name": "Needs a Slack message?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "record_outreach",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6c1f3b52-0a41-4d0e-9a51-1b7c2f6a0012",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "https://slack.com/api/chat.postMessage",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "slackApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.slack) }}",
+        "options": {}
+      },
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_ME",
+          "name": "Slack bot"
+        }
+      }
+    },
+    {
+      "id": "6c1f3b52-0a41-4d0e-9a51-1b7c2f6a0013",
+      "name": "Slack accepted it?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c4",
+              "leftValue": "={{ $json.ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6c1f3b52-0a41-4d0e-9a51-1b7c2f6a0014",
+      "name": "Save to HubSpot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.hubapi.com/crm/v3/objects/contacts/{{ $('Decide next step').item.json.record_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ properties: $('Decide next step').item.json.hubspot_patch }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "REPLACE_ME",
+          "name": "HubSpot private app"
+        }
+      }
+    },
+    {
+      "id": "6c1f3b52-0a41-4d0e-9a51-1b7c2f6a0015",
+      "name": "Fail the run: Slack rejected it",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        300
+      ],
+      "parameters": {
+        "errorMessage": "=Slack didn't accept the message for record {{ $('Decide next step').item.json.record_id }} ({{ $json.error || 'no response' }}). The stage wasn't saved, so the next sweep tries again."
+      }
+    }
+  ],
+  "connections": {
+    "HubSpot webhook": {
+      "main": [
+        [
+          {
+            "node": "Drop repeat events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drop repeat events": {
+      "main": [
+        [
+          {
+            "node": "Record ID from webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record ID from webhook": {
+      "main": [
+        [
+          {
+            "node": "Read lead from HubSpot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Find open leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find open leads": {
+      "main": [
+        [
+          {
+            "node": "One item per lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per lead": {
+      "main": [
+        [
+          {
+            "node": "Record ID from search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record ID from search": {
+      "main": [
+        [
+          {
+            "node": "Read lead from HubSpot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read lead from HubSpot": {
+      "main": [
+        [
+          {
+            "node": "Decide next step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide next step": {
+      "main": [
+        [
+          {
+            "node": "Anything to do?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything to do?": {
+      "main": [
+        [
+          {
+            "node": "Needs a Slack message?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs a Slack message?": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save to HubSpot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Slack": {
+      "main": [
+        [
+          {
+            "node": "Slack accepted it?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack accepted it?": {
+      "main": [
+        [
+          {
+            "node": "Save to HubSpot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fail the run: Slack rejected it",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

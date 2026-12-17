@@ -1,0 +1,42 @@
+{
+  "hubspot_portal_id": "00000000",
+  "slack_channel_id": "C0000000000",
+  "business_hours": {
+    "timezone": "America/New_York",
+    "days": [1, 2, 3, 4, 5],
+    "open": "09:00",
+    "close": "17:00",
+    "holidays": ["2026-12-25", "2027-01-01"]
+  },
+  "sla_minutes": { "reminder": 30, "escalation": 60 },
+  "enrichment_wait_minutes": 10,
+  "therapist_multi_platform_min": 2,
+  "owners": {
+    "1001": { "slack_user_id": "U00000001" },
+    "1002": { "slack_user_id": "U00000002" },
+    "1003": { "slack_user_id": "U00000003" },
+    "1004": { "slack_user_id": "U00000004" },
+    "1005": { "slack_user_id": "U00000005" }
+  },
+  "queues": {
+    "therapist_major_platform": { "label": "Therapists on a top-4 platform", "owners": ["1001"] },
+    "therapist_multi_platform": { "label": "Therapists on 2+ platforms", "owners": ["1001", "1002"] },
+    "therapist_few_platforms": { "label": "Therapists on 0-1 platforms", "owners": ["1002"] },
+    "patient_partner": { "label": "Patients from partners", "owners": ["1003"] },
+    "patient_paid": { "label": "Patients from paid ads", "owners": ["1003"] },
+    "patient_direct": { "label": "Patients, direct and owned channels", "owners": ["1003"] },
+    "group_practice": { "label": "Group practices", "owners": ["1004"] },
+    "triage": { "label": "Unclassified leads", "owners": ["1005"] }
+  },
+  "patient_channel_queues": {
+    "affiliate": "patient_partner",
+    "referral": "patient_partner",
+    "paid_ads": "patient_paid",
+    "website": "patient_direct",
+    "organic": "patient_direct",
+    "email": "patient_direct",
+    "default": "patient_direct"
+  },
+  "backstop_owner_id": "1004",
+  "backstop_fallback_owner_id": "1005"
+}

@@ -1,0 +1,69 @@
+{
+  "about": "The Clay table behind the enrichment, as a contract: which HubSpot records go in, which columns Clay fills, and what it writes back. Patient leads are excluded at the source filter and again by the input schema's lead_type enum. Provider names are generic. Clay writes back to the same HubSpot record ID and never creates a contact, which is how the enrichment avoids duplicates.",
+  "table": {
+    "name": "Lead enrichment: therapists and group practices",
+    "source": {
+      "type": "HubSpot contacts",
+      "filter": "lead_type is any of [therapist, group_practice] AND clay_enriched_at is unknown",
+      "trigger": "New matching records are pulled in as they appear"
+    },
+    "columns": [
+      { "name": "hs_object_id", "from": "HubSpot", "use": "Write-back key" },
+      { "name": "lead_type", "from": "HubSpot", "use": "therapist or group_practice" },
+      { "name": "full_name", "from": "HubSpot", "use": "Search input. Clinicians and practices are business contacts." },
+      { "name": "practice_name", "from": "HubSpot", "use": "Search input" },
+      { "name": "state", "from": "HubSpot", "use": "Narrows platform searches to the right listing" },
+      { "name": "website_domain", "from": "HubSpot", "use": "Search input; group practices usually have one" },
+      { "name": "platform_listings", "from": "Clay: one search per platform", "use": "List of platforms the clinician or practice is listed on" },
+      { "name": "platform_count", "from": "Formula: length of platform_listings", "use": "Written back" },
+      { "name": "on_major_platform", "from": "Formula: platform_listings includes one of the four largest national platforms", "use": "Written back" },
+      { "name": "work_email", "from": "Waterfall: provider_1, then provider_2, then provider_3", "use": "Stops at the first provider that returns a value" },
+      { "name": "direct_phone", "from": "Waterfall: provider_1, then provider_2", "use": "Stops at the first provider that returns a value" },
+      { "name": "email_validated", "from": "Validation step", "use": "true only if a second source or an email check agrees" },
+      { "name": "phone_validated", "from": "Validation step", "use": "true only if a second source agrees" }
+    ],
+    "write_back": {
+      "action": "HubSpot: update record by hs_object_id (never create)",
+      "always": ["platform_count", "on_major_platform", "clay_enriched_at"],
+      "only_if_validated_and_empty_in_hubspot": { "email": "work_email", "phone": "direct_phone" }
+    }
+  },
+  "input_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": ["hs_object_id", "lead_type"],
+    "additionalProperties": false,
+    "properties": {
+      "hs_object_id": { "type": "string" },
+      "lead_type": { "enum": ["therapist", "group_practice"] },
+      "full_name": { "type": "string" },
+      "practice_name": { "type": "string" },
+      "state": { "type": "string", "pattern": "^[A-Z]{2}$" },
+      "website_domain": { "type": "string" }
+    }
+  },
+  "write_back_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": ["hs_object_id", "properties"],
+    "properties": {
+      "hs_object_id": { "type": "string" },
+      "properties": {
+        "type": "object",
+        "required": ["platform_count", "on_major_platform", "clay_enriched_at"],
+        "additionalProperties": false,
+        "properties": {
+          "platform_count": { "type": "integer", "minimum": 0 },
+          "on_major_platform": { "type": "boolean" },
+          "clay_enriched_at": { "type": "string", "format": "date-time" },
+          "email": { "type": "string" },
+          "phone": { "type": "string" }
+        }
+      }
+    }
+  },
+  "example_write_back": {
+    "hs_object_id": "51234",
+    "properties": { "platform_count": 3, "on_major_platform": true, "clay_enriched_at": "2026-12-07T14:06:00Z" }
+  }
+}

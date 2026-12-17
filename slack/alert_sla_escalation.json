@@ -1,0 +1,46 @@
+{
+  "reminder": {
+    "text": "Reminder for {{owner_mention}}: {{lead_type}} lead {{record_id}} has waited {{waited}} business minutes.",
+    "blocks": [
+      {
+        "type": "section",
+        "text": {
+          "type": "mrkdwn",
+          "text": "*Reminder* for {{owner_mention}}: this {{lead_type}} lead has waited *{{waited}} business minutes* with no outreach logged in HubSpot.\nPriority: {{priority}}. Source: {{channel}}."
+        },
+        "accessory": {
+          "type": "button",
+          "text": { "type": "plain_text", "text": "Open in HubSpot" },
+          "url": "{{record_url}}",
+          "action_id": "open_record"
+        }
+      },
+      {
+        "type": "context",
+        "elements": [{ "type": "mrkdwn", "text": "Record {{record_id}}. Log the call or email in HubSpot to stop these alerts." }]
+      }
+    ]
+  },
+  "escalation": {
+    "text": "{{backstop_mention}}, please help: {{lead_type}} lead {{record_id}} has waited {{waited}} business minutes. {{owner_mention}} keeps the lead.",
+    "blocks": [
+      {
+        "type": "section",
+        "text": {
+          "type": "mrkdwn",
+          "text": "*Backstop needed.* {{backstop_mention}}, please help with this {{lead_type}} lead: *{{waited}} business minutes* and no outreach logged.\n{{owner_mention}} keeps the lead. Priority: {{priority}}. Source: {{channel}}."
+        },
+        "accessory": {
+          "type": "button",
+          "text": { "type": "plain_text", "text": "Open in HubSpot" },
+          "url": "{{record_url}}",
+          "action_id": "open_record"
+        }
+      },
+      {
+        "type": "context",
+        "elements": [{ "type": "mrkdwn", "text": "Record {{record_id}}. Received {{received}}." }]
+      }
+    ]
+  }
+}

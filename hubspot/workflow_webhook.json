@@ -1,0 +1,31 @@
+{
+  "about": "The HubSpot side of the hand-off to n8n: one contact-based workflow with a 'Send a webhook' action (needs Data Hub Professional or Enterprise). HubSpot retries a failed webhook for up to three days and doesn't retry 4xx responses other than 429, so n8n must expect the same event more than once. The body carries an ID and a timestamp only; n8n reads the rest from HubSpot with its own token.",
+  "workflow": {
+    "name": "Lead routing: notify n8n",
+    "object": "contact",
+    "enrollment_triggers": [
+      "lead_received_at is known (set by the form or intake workflow for new leads; imports leave it empty)",
+      "clay_enriched_at is known (Clay finished; lets n8n route a therapist or practice without waiting for the next sweep)"
+    ],
+    "re_enrollment": ["clay_enriched_at"],
+    "actions": [
+      {
+        "type": "Send a webhook",
+        "method": "POST",
+        "url": "https://<your-n8n-host>/webhook/hubspot-new-lead",
+        "authentication": {
+          "type": "API key",
+          "location": "Request header",
+          "name": "X-Webhook-Key",
+          "secret": "A HubSpot secret holding the same value as n8n's 'Header Auth' credential"
+        },
+        "request_body": "Customize request body",
+        "body": {
+          "hs_object_id": "Record ID",
+          "clay_enriched_at": "Clay enriched at"
+        }
+      }
+    ]
+  },
+  "example_body": { "hs_object_id": "51234", "clay_enriched_at": "" }
+}
