@@ -12,6 +12,15 @@ I moved the company's CRM from Google Sheets to HubSpot. On top of it I set up l
 three lead types, Slack alerts that escalate when a lead waits, and Clay enrichment. A rep was reminded at 30
 minutes, and a second rep stepped in at an hour. Average lead response time fell by 15 working hours.
 
+## Summary
+
+- I moved the company's CRM from Google Sheets to HubSpot and set up lead scoring, routing rules for three lead
+  types, Slack alerts that escalate when a lead waits, and Clay enrichment.
+- A rep was reminded at 30 minutes, and a second rep stepped in at an hour. Average lead response time fell by 15
+  working hours.
+- This repo holds a working reference version in n8n with the workflow, HubSpot properties, Clay contract, Slack
+  messages, a benchmark score and 72 pytest tests, all running on synthetic data.
+
 ## What's in this repo
 
 | Path | What it is | Production or reference |
